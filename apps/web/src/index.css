@@ -2156,6 +2156,200 @@ code {
 
 /* Chat markdown rendering */
 
+/* Full-window cmux-style backdrop: one continuous viewport image behind every pane,
+   with contrast glass cards only on controls and message surfaces that need them. */
+:root[data-backdrop-active="true"] body {
+  background-color: var(--background);
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--background) 28%, transparent),
+      color-mix(in srgb, var(--background) 38%, transparent)
+    ),
+    var(--t3-backdrop-image);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+:root.dark[data-backdrop-active="true"] body {
+  background-image:
+    linear-gradient(rgba(10, 12, 18, 0.24), rgba(10, 12, 18, 0.34)), var(--t3-backdrop-image);
+}
+
+:root[data-backdrop-active="true"]
+  :is(
+    #root,
+    [data-slot="sidebar-wrapper"],
+    [data-slot="sidebar"],
+    [data-slot="sidebar-container"],
+    [data-slot="sidebar-inset"],
+    [data-slot="sidebar-inset"] :has(> [data-chat-column]),
+    [data-chat-column],
+    [data-workspace-area="conversation"],
+    [data-settings-page-scroll],
+    [data-chat-header],
+    [data-right-panel-tabbar],
+    [data-terminal-surface]
+  ) {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-backdrop-active="true"] [data-chat-header] {
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-backdrop-active="true"] [data-slot="sidebar-inner"] {
+  background: color-mix(in srgb, var(--sidebar) 46%, transparent);
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  border-right: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+:root.dark[data-backdrop-active="true"] [data-slot="sidebar-inner"] {
+  background: rgba(14, 15, 22, 0.44);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-backdrop-active="true"] [data-workspace-area="panel"] {
+  background: color-mix(in srgb, var(--background) 52%, transparent);
+  backdrop-filter: blur(18px) saturate(1.12);
+  -webkit-backdrop-filter: blur(18px) saturate(1.12);
+}
+
+:root.dark[data-backdrop-active="true"] [data-workspace-area="panel"] {
+  background: rgba(16, 17, 25, 0.62);
+}
+
+:root[data-backdrop-active="true"] [data-user-message-bubble] {
+  background: color-mix(in srgb, var(--message-surface) 84%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+:root.dark[data-backdrop-active="true"] [data-user-message-bubble] {
+  background: rgba(22, 24, 31, 0.84);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-backdrop-active="true"] [data-slot="composer-shell"] {
+  --glass-opacity: 82%;
+}
+
+:root.dark[data-backdrop-active="true"] [data-slot="composer-shell"] {
+  --chat-composer-glass-surface: rgb(20 22 29);
+}
+
+:root[data-backdrop-active="true"]
+  :is(
+    [data-slot="composer-shell"]:not([data-context-row])::before,
+    [data-slot="composer-shell"][data-context-row] [data-slot="composer-host"]::before
+  ) {
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+:root[data-backdrop-active="true"] [data-slot="composer-context-strip"] {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-backdrop-active="true"] :is(.chat-markdown-codeblock, .chat-markdown pre) {
+  background: color-mix(in srgb, var(--code-background) 84%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+:root[data-backdrop-active="true"] [data-thread-terminal-drawer] {
+  background: color-mix(in srgb, var(--terminal-background, var(--background)) 42%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+:root.dark[data-backdrop-active="true"] [data-thread-terminal-drawer] {
+  background: rgba(12, 14, 20, 0.42);
+}
+
+:root.dark[data-backdrop-active="true"]
+  :is(
+    [data-chat-header],
+    [data-slot="composer-context-strip"],
+    [data-message-role="assistant"],
+    [data-timeline-row-kind="work"],
+    [data-timeline-row-kind="work-toggle"],
+    [data-timeline-row-kind="work-live"],
+    [data-timeline-row-kind="thinking"],
+    [data-timeline-row-kind="assistant-meta"]
+  ) {
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.88),
+    0 0 12px rgba(0, 0, 0, 0.45);
+}
+
+:root {
+  --unread-indicator-start: #e0a419;
+  --unread-indicator-end: #c98a0b;
+  --unread-indicator-tail: rgba(201, 138, 11, 0.2);
+  --unread-indicator-glow: rgba(201, 138, 11, 0.22);
+}
+
+:root.dark {
+  --unread-indicator-start: #f9e2af;
+  --unread-indicator-end: #e5b54c;
+  --unread-indicator-tail: rgba(229, 181, 76, 0.2);
+  --unread-indicator-glow: rgba(249, 226, 175, 0.35);
+}
+
+[data-unread-anchor] {
+  position: relative;
+}
+
+[data-unread-anchor]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.125rem;
+  inset-inline-start: -0.5rem;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    var(--unread-indicator-start) 0%,
+    var(--unread-indicator-end) 65%,
+    var(--unread-indicator-tail) 100%
+  );
+  box-shadow: 0 0 8px var(--unread-indicator-glow);
+  pointer-events: none;
+  opacity: 0;
+  transform: scaleY(0.75);
+  transform-origin: center top;
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+@media (min-width: 640px) {
+  [data-unread-anchor]::before {
+    inset-inline-start: -0.625rem;
+  }
+}
+
+[data-unread-anchor="true"]::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-unread-anchor]::before {
+    transition: none;
+  }
+}
+
 .chat-markdown > :first-child {
   margin-top: 0;
 }

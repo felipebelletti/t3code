@@ -398,6 +398,8 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
     "--terminal-selection-background",
     isDark ? "rgba(180, 203, 255, 0.25)" : "rgba(37, 63, 99, 0.2)",
   );
+  const ownerDoc = mountElement?.ownerDocument ?? document;
+  const transparentBackground = ownerDoc.documentElement.dataset.backdropActive === "true";
   return {
     background: parseTerminalColor(
       terminalBackground,
@@ -413,6 +415,7 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
     ),
     palette: TERMINAL_PALETTES[isDark ? "dark" : "light"],
     selectionBackground: terminalSelection,
+    transparentBackground,
   };
 }
 
@@ -1305,9 +1308,9 @@ function TerminalSessionViewport({
         if (!activeTerminal) return;
         activeTerminal.setTheme(terminalThemeFromApp(containerRef.current));
       });
-      themeObserver.observe(document.documentElement, {
+      themeObserver.observe(mount.ownerDocument.documentElement, {
         attributes: true,
-        attributeFilter: ["class", "style"],
+        attributeFilter: ["class", "style", "data-backdrop-active"],
       });
       setupCleanups.push(() => themeObserver.disconnect());
 
@@ -1459,6 +1462,7 @@ function TerminalSessionViewport({
       <div
         ref={attachContainer}
         tabIndex={-1}
+        data-terminal-surface
         className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
       />
       {find.open ? (
@@ -2205,6 +2209,7 @@ export default function ThreadTerminalDrawer({
 
       <div className="min-h-0 w-full flex-1">
         <div
+          data-terminal-surface
           className={cn(
             "flex h-full min-h-0 bg-(--terminal-background)",
             hasTerminalSidebar && "gap-1.5",

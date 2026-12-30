@@ -60,6 +60,12 @@ import * as OtlpTracer from "effect/observability/OtlpTracer";
 import * as OtlpSerialization from "effect/observability/OtlpSerialization";
 
 import * as ServerConfig from "./config.ts";
+import {
+  BACKDROP_FILE_ROUTE_PREFIX,
+  BACKDROPS_ROUTE_PATH,
+  listBackdropFiles,
+  readBackdropFile,
+} from "./backdrops.ts";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
@@ -850,6 +856,64 @@ export const withRootRequestSpans = <A, E, R>(layer: Layer.Layer<A, E, R>) =>
       ),
     ),
   );
+
+export const layerBackdropRoutes = Layer.mergeAll(
+  HttpRouter.add(
+    "GET",
+    BACKDROPS_ROUTE_PATH,
+    Effect.gen(function* () {
+      yield* authenticateRawRouteWithScope(AuthOrchestrationReadScope);
+      return HttpServerResponse.jsonUnsafe({ files: listBackdropFiles() });
+    }).pipe(
+      Effect.catchTags({
+        EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,
+        EnvironmentInternalError: HttpServerRespondable.toResponse,
+        EnvironmentScopeRequiredError: HttpServerRespondable.toResponse,
+      }),
+    ),
+  ),
+  HttpRouter.add(
+    "GET",
+    `${BACKDROP_FILE_ROUTE_PREFIX}/*`,
+    Effect.gen(function* () {
+      yield* authenticateRawRouteWithScope(AuthOrchestrationReadScope);
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const url = requestUrl(request);
+      if (Option.isNone(url)) {
+        return HttpServerResponse.empty({ status: 400 });
+      }
+      const rawName = url.value.pathname.slice(`${BACKDROP_FILE_ROUTE_PREFIX}/`.length);
+      const file = readBackdropFile(rawName);
+      if (file === null) {
+        return HttpServerResponse.empty({ status: 404 });
+      }
+      const etag = weakFileEtag(BigInt(file.size), file.mtimeMs);
+      if (matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
+        return HttpServerResponse.empty({
+          status: 304,
+          headers: {
+            "Cache-Control": "private, max-age=3600",
+            ETag: etag,
+          },
+        });
+      }
+      return HttpServerResponse.uint8Array(file.bytes, {
+        contentType: file.mimeType,
+        headers: {
+          "Cache-Control": "private, max-age=3600",
+          "X-Content-Type-Options": "nosniff",
+          ETag: etag,
+        },
+      });
+    }).pipe(
+      Effect.catchTags({
+        EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,
+        EnvironmentInternalError: HttpServerRespondable.toResponse,
+        EnvironmentScopeRequiredError: HttpServerRespondable.toResponse,
+      }),
+    ),
+  ),
+);
 
 export const layerAssetRoute = HttpRouter.add(
   "GET",

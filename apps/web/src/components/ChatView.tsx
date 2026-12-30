@@ -98,6 +98,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  latestResultCompletedAt,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
 } from "@t3tools/contracts/orchestrationV2";
@@ -2952,6 +2953,10 @@ export default function ChatView(props: ChatViewProps) {
     onDiffPanelOpen,
   });
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
+  const [manualMarkReadNonce, setManualMarkReadNonce] = useState(0);
+  const bumpManualMarkReadNonce = useStableCallback(() => {
+    setManualMarkReadNonce((nonce) => nonce + 1);
+  });
   const {
     acknowledgeActiveThreadWoke,
     activeBranchMismatchKey,
@@ -2962,6 +2967,7 @@ export default function ChatView(props: ChatViewProps) {
     handleSwitchCheckoutToThread,
     handleSwitchCheckoutToThreadStable,
     isRestoringThreadBranch,
+    markActiveThreadReadIfUnseen,
     onOpenRelatedThreadStable,
     sendStandaloneCommand,
     setBranchMismatchDismissTick,
@@ -3005,7 +3011,26 @@ export default function ChatView(props: ChatViewProps) {
     resetLocalDispatch,
     scrollToEnd,
     persistThreadSettingsForNextTurn,
+    onExplicitMarkRead: bumpManualMarkReadNonce,
   });
+  const activeShellMatchesDisplayedTimeline =
+    activeThreadShell !== null &&
+    scopedThreadKey({
+      environmentId: activeThreadShell.environmentId,
+      threadId: activeThreadShell.id,
+    }) === displayedTimelineKey;
+  const displayedThreadLastVisitedAt = activeShellMatchesDisplayedTimeline
+    ? serverThreadShell !== null
+      ? serverThreadShell.lastVisitedAt
+      : (activeThreadShell.lastVisitedAt ?? undefined)
+    : undefined;
+  const displayedThreadLastVisitedAtReady =
+    activeShellMatchesDisplayedTimeline &&
+    (serverThreadShell !== null || activeThreadShell.lastVisitedAt != null);
+  const displayedLatestResultCompletedMs = activeShellMatchesDisplayedTimeline
+    ? (latestResultCompletedAt(activeThreadShell.source)?.epochMilliseconds ?? null)
+    : null;
+
   const originLink = (() => {
     if (origin === null) return null;
     if (origin.kind === "workflow") {
@@ -4449,6 +4474,12 @@ export default function ChatView(props: ChatViewProps) {
                   hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
                   emptyPlaceholderInset={composerReservedHeight}
                   topFadeEnabled={!hasTimelineTopBanner}
+                  threadLastVisitedAt={displayedThreadLastVisitedAt}
+                  threadLastVisitedAtReady={displayedThreadLastVisitedAtReady}
+                  latestResultCompletedMs={displayedLatestResultCompletedMs}
+                  canInterrupt={canInterruptRunningThread}
+                  manualMarkReadNonce={manualMarkReadNonce}
+                  onAllUnreadDismissed={markActiveThreadReadIfUnseen}
                   {...(threadHistoryControls === undefined
                     ? {}
                     : { historyControls: threadHistoryControls })}

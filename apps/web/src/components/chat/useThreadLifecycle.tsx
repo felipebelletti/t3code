@@ -163,6 +163,7 @@ interface ThreadLifecycleInput {
     runtimeMode: RuntimeMode;
     interactionMode: ProviderInteractionMode;
   }) => Promise<AtomCommandResult<void, unknown>>;
+  readonly onExplicitMarkRead?: () => void;
 }
 
 /**
@@ -757,6 +758,27 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         }),
       );
     };
+  const markActiveThreadReadIfUnseen = useStableCallback(() => {
+    if (activeThreadRef === null) return;
+    const thread = readThreadShell(activeThreadRef);
+    if (!thread) return;
+    if (
+      thread.lastVisitedAt !== undefined &&
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+    ) {
+      return;
+    }
+    const lastVisitedAt = resolveThreadLastVisitedAt(
+      thread.lastVisitedAt,
+      useUiStateStore.getState().threadLastVisitedAtById[scopedThreadKey(activeThreadRef)],
+    );
+    if (!hasUnseenCompletion({ ...thread, lastVisitedAt })) return;
+    const completedAt = thread.latestRun?.completedAt ?? thread.updatedAt;
+    const visitedAt =
+      Date.parse(thread.updatedAt) > Date.parse(completedAt) ? thread.updatedAt : completedAt;
+    markThreadVisited(activeThreadRef, visitedAt);
+  });
+
   const shortcuts = {
     "thread.toggleRead": ({ event }) => {
       if (
@@ -786,6 +808,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         const visitedAt =
           Date.parse(thread.updatedAt) > Date.parse(completedAt) ? thread.updatedAt : completedAt;
         markThreadVisited(activeThreadRef, visitedAt);
+        input.onExplicitMarkRead?.();
       } else {
         markThreadUnread(activeThreadRef);
       }
@@ -869,6 +892,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     handleSwitchCheckoutToThread,
     handleSwitchCheckoutToThreadStable,
     isRestoringThreadBranch,
+    markActiveThreadReadIfUnseen,
     onOpenRelatedThread,
     onOpenRelatedThreadStable,
     sendStandaloneCommand,

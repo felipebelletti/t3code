@@ -90,6 +90,7 @@ import {
   PlugIcon,
   SquarePenIcon,
   TextSearchIcon,
+  ImageIcon,
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
@@ -275,6 +276,7 @@ import {
   useCommandPaletteThreadItems,
 } from "./CommandPaletteThreadItems";
 import { useCommandPaletteSettingsItems } from "./CommandPaletteSettingsItems";
+import { useCommandPaletteBackdropItems } from "./CommandPaletteBackdropItems";
 import { useCommandPaletteThemeItems } from "./CommandPaletteThemeItems";
 import {
   PORT_FORWARD_GROUP_PREFIX,
@@ -336,6 +338,11 @@ function openIntentView(
       return {
         addonIcon: <PaletteIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: "themes", label: resolve(msg("Change theme")), items: [] }],
+      };
+    case "change-backdrop":
+      return {
+        addonIcon: <ImageIcon className={ADDON_ICON_CLASS} />,
+        groups: [{ value: "backdrops", label: resolve(msg("Select backdrop")), items: [] }],
       };
     case "search":
     case "change-workspace-folder":
@@ -606,6 +613,8 @@ function OpenCommandPaletteDialog(props: {
     activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
   );
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
+  const { changeBackdropItem, randomBackdropItem, nextBackdropItem, previousBackdropItem } =
+    useCommandPaletteBackdropItems();
   const portForwardItem = useCommandPalettePortForwardItem({
     activeThread: activeThread ?? null,
     query: deferredQuery,
@@ -1952,6 +1961,10 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push(changeThemeItem);
   actionItems.push(changeAppearanceItem);
+  actionItems.push(changeBackdropItem);
+  actionItems.push(randomBackdropItem);
+  actionItems.push(nextBackdropItem);
+  actionItems.push(previousBackdropItem);
 
   actionItems.push(themeEditorItem);
 
@@ -2189,9 +2202,11 @@ function OpenCommandPaletteDialog(props: {
               ? portForwardItem.groups
               : currentView?.groups[0]?.value === "themes"
                 ? changeThemeItem.groups
-                : currentView?.groups[0]?.value === "appearance"
-                  ? changeAppearanceItem.groups
-                  : (currentView?.groups ?? rootGroups);
+                : currentView?.groups[0]?.value === "backdrops"
+                  ? changeBackdropItem.groups
+                  : currentView?.groups[0]?.value === "appearance"
+                    ? changeAppearanceItem.groups
+                    : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;

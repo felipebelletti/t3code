@@ -29,7 +29,7 @@ import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import {
   type EnvironmentId,
-  type MessageId,
+  MessageId,
   type RunAttemptId,
   type RunId,
   ThreadId,
@@ -53,6 +53,10 @@ import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
 import { preserveReadingPosition } from "~/lib/preserveReadingPosition";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import {
+  shouldDismissUnreadOnClick,
+  useUnreadAssistantMessages,
+} from "./useUnreadAssistantMessages";
 
 const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
 const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
@@ -389,6 +393,18 @@ interface MessagesTimelineProps {
   emptyPlaceholderInset: number;
   topFadeEnabled?: boolean;
   historyControls?: MessagesTimelineHistoryControls | undefined;
+  /** Thread's visit watermark (`string | null` from server shell, `undefined` for older servers). */
+  threadLastVisitedAt?: string | null | undefined;
+  /** True once the thread shell has loaded and `threadLastVisitedAt` reflects this thread. */
+  threadLastVisitedAtReady?: boolean;
+  /** Timestamp (ms) of the latest result completion that mark-unread rewinds relative to. */
+  latestResultCompletedMs?: number | null | undefined;
+  /** True when Escape should stop an active run instead of clearing unread indicators. */
+  canInterrupt?: boolean;
+  /** Incremented when the user explicitly toggles "Mark as read" on the active thread. */
+  manualMarkReadNonce?: number;
+  /** Invoked when dismissing unread indicators clears the final unread assistant message. */
+  onAllUnreadDismissed?: () => void;
   findExpanded?: boolean;
   findQuery?: string;
   activeFindMatch?: ThreadFindMatch | null;
@@ -506,6 +522,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
   emptyPlaceholderInset,
   topFadeEnabled = false,
   historyControls,
+  threadLastVisitedAt,
+  threadLastVisitedAtReady,
+  latestResultCompletedMs,
+  canInterrupt = false,
+  manualMarkReadNonce = 0,
+  onAllUnreadDismissed,
 }: MessagesTimelineProps) {
   const m = useMessages();
   const windowsHost = useAtomValue(
@@ -1520,6 +1542,24 @@ const ConversationTimeline = memo(function ConversationTimeline({
     };
   };
 
+  const { unreadAssistantMessageIds, markAssistantMessageRead } = useUnreadAssistantMessages({
+    threadKey: listIdentityKey,
+    environmentId: activeThreadEnvironmentId,
+    timelineEntries,
+    runs: runsProp,
+    threadLastVisitedAt,
+    threadLastVisitedAtReady: threadLastVisitedAtReady ?? threadLastVisitedAt !== undefined,
+    latestResultCompletedMs,
+    syncing,
+    detailBehindShell,
+    detailLoading: loading,
+    findOpen,
+    canInterrupt,
+    viewportElement: timelineViewportElement,
+    manualMarkReadNonce,
+    onAllUnreadDismissed,
+  });
+
   // Built from props after the last hook so the compiler can memoize the row context; a map
   // made before a hook would rebuild it, and re-render every row, on each streamed update.
   const pendingApprovalsByRequestId = new Map(
@@ -1576,6 +1616,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocally ?? null,
     onOpenWorktreeSetupTerminal: onOpenWorktreeSetupTerminal ?? null,
     workGroupViewState,
+    unreadAssistantMessageIds,
+    onMarkAssistantMessageRead: markAssistantMessageRead,
   };
   const compactionAwaitingRow =
     isCompacting &&
@@ -1850,11 +1892,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
         onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
       >
-        <div
-          // An HTML preview can run wider than this lane, which stays the chat column's width.
-          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
-          data-timeline-root="true"
-        >
+        <div className="chat-content-lane" data-timeline-root="true">
           <AudioPreviewUnmountContext value={onAudioUnmount}>
             <TimelineRowContent row={item} />
           </AudioPreviewUnmountContext>
@@ -2183,6 +2221,15 @@ function getItemType(item: MessagesTimelineRow) {
 }
 
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+  const ctx = use(TimelineRowCtx);
+  const unreadRowMessageId =
+    row.kind === "message" && row.message.role === "assistant"
+      ? row.message.id
+      : row.kind === "sent-message"
+        ? MessageId.make(row.id)
+        : null;
+  const isUnreadAssistantMessage =
+    unreadRowMessageId !== null && ctx.unreadAssistantMessageIds.has(unreadRowMessageId);
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&
@@ -2231,48 +2278,69 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
         row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
       }
       data-message-role={row.kind === "message" ? row.message.role : undefined}
+      data-message-unread={isUnreadAssistantMessage ? "true" : undefined}
+      onClick={
+        isUnreadAssistantMessage && unreadRowMessageId !== null
+          ? (event) => {
+              if (shouldDismissUnreadOnClick(event)) {
+                ctx.onMarkAssistantMessageRead(unreadRowMessageId);
+              }
+            }
+          : undefined
+      }
     >
-      {isWorkLogRow ? (
-        <WorkLogBlock
-          continues={row.continuesWorkLog}
-          layout={
-            isExpandedToolGroup
-              ? "group-content"
-              : isExpandedToolGroupHeader
-                ? "group-header"
-                : "standalone"
-          }
-        >
-          {row.kind === "work" ? (
-            <WorkGroupSection
-              anchorKey={row.id}
-              groupedEntries={row.groupedEntries}
-              isExpandedToolGroup={row.isExpandedToolGroup}
-              displayLabel={row.displayLabel}
-            />
+      <div
+        data-unread-anchor={
+          unreadRowMessageId !== null ? (isUnreadAssistantMessage ? "true" : "false") : undefined
+        }
+      >
+        {/* An HTML preview can run wider than this lane; clip other rows inside the unread anchor so the gutter bar is never clipped. */}
+        <div className={row.kind !== "html-render" ? "overflow-x-clip" : undefined}>
+          {isWorkLogRow ? (
+            <WorkLogBlock
+              continues={row.continuesWorkLog}
+              layout={
+                isExpandedToolGroup
+                  ? "group-content"
+                  : isExpandedToolGroupHeader
+                    ? "group-header"
+                    : "standalone"
+              }
+            >
+              {row.kind === "work" ? (
+                <WorkGroupSection
+                  anchorKey={row.id}
+                  groupedEntries={row.groupedEntries}
+                  isExpandedToolGroup={row.isExpandedToolGroup}
+                  displayLabel={row.displayLabel}
+                />
+              ) : null}
+              {row.kind === "work-live" ? <LiveWorkEntryTimelineRow row={row} /> : null}
+              {row.kind === "work-toggle" ? <WorkGroupToggleTimelineRow row={row} /> : null}
+              {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
+            </WorkLogBlock>
           ) : null}
-          {row.kind === "work-live" ? <LiveWorkEntryTimelineRow row={row} /> : null}
-          {row.kind === "work-toggle" ? <WorkGroupToggleTimelineRow row={row} /> : null}
-          {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
-        </WorkLogBlock>
-      ) : null}
-      {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
-      {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
-      {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
-      {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
-      {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} />
-      ) : null}
-      {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
-      {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
-      {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
-      {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
-      {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
-      {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
-      {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
-      {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
-      {row.kind === "worktree-setup" ? <WorktreeSetupTimelineRow row={row} /> : null}
-      {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}
+          {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
+          {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
+          {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
+          {row.kind === "message" && row.message.role === "user" ? (
+            <UserMessageRow row={row} />
+          ) : null}
+          {row.kind === "message" && row.message.role === "assistant" ? (
+            <AssistantTimelineRow row={row} />
+          ) : null}
+          {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
+          {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
+          {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
+          {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
+          {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
+          {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
+          {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
+          {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
+          {row.kind === "worktree-setup" ? <WorktreeSetupTimelineRow row={row} /> : null}
+          {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}
+        </div>
+      </div>
     </div>
   );
 });

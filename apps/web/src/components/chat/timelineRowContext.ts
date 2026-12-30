@@ -117,6 +117,8 @@ export interface TimelineRowSharedState {
   onWorktreeSetupWorkLocally: (() => void) | null;
   onOpenWorktreeSetupTerminal: ((terminalId: string) => void) | null;
   workGroupViewState: WorkGroupViewState;
+  unreadAssistantMessageIds: ReadonlySet<MessageId>;
+  onMarkAssistantMessageRead: (messageId: MessageId) => void;
 }
 
 export interface TimelineRowActivityState {

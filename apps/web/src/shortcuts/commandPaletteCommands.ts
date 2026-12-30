@@ -7,6 +7,14 @@ import {
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import { overlayModeForCommand } from "../components/CommandPalette.logic";
+import {
+  refreshBackdropFiles,
+  selectNextBackdrop,
+  selectPreviousBackdrop,
+  selectRandomBackdrop,
+  useBackdropStore,
+} from "../backdropStore";
+import { notifyBackdropChanged } from "../components/CommandPaletteBackdropItems";
 import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/CommandPaletteThemeItems";
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
@@ -106,6 +114,45 @@ export function installCommandPaletteCommands(
         if (event.repeat) return;
         const { theme, themeHalves, resolvedTheme } = getThemeSnapshot();
         toggleThemeEditorForTheme({ theme, themeHalves, initialAppearance: resolvedTheme });
+      },
+      "backdrop.random": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        void (async () => {
+          if (useBackdropStore.getState().files.length === 0) {
+            await refreshBackdropFiles();
+          }
+          const next = selectRandomBackdrop();
+          if (next !== null) notifyBackdropChanged(m, next);
+        })();
+      },
+      "backdrop.next": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        void (async () => {
+          if (useBackdropStore.getState().files.length === 0) {
+            await refreshBackdropFiles();
+          }
+          const next = selectNextBackdrop();
+          if (next !== null) notifyBackdropChanged(m, next);
+        })();
+      },
+      "backdrop.previous": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        void (async () => {
+          if (useBackdropStore.getState().files.length === 0) {
+            await refreshBackdropFiles();
+          }
+          const next = selectPreviousBackdrop();
+          if (next !== null) notifyBackdropChanged(m, next);
+        })();
+      },
+      "backdrop.select": (event) => {
+        consume(event);
+        if (event.repeat) return;
+        void refreshBackdropFiles();
+        dispatchCommandPalette({ _tag: "OpenChangeBackdrop" });
       },
       "usage.open": (event) => {
         consume(event);
