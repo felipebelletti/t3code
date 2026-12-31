@@ -32,10 +32,23 @@ function isSealedDataFile(file: string): boolean {
 }
 
 export default async function sign(options: SignOptions): Promise<void> {
-  const { ignore } = options;
+  const { ignore, optionsForFile } = options;
+  const selfSigned = ["1", "true"].includes(
+    process.env.T3CODE_MACOS_SELF_SIGNED?.trim().toLowerCase() ?? "",
+  );
   await signApplication({
     ...options,
     batchCodesignCalls: true,
+    ...(selfSigned
+      ? {
+          identityValidation: false,
+          optionsForFile: (...args) => ({
+            ...optionsForFile?.(...args),
+            hardenedRuntime: false,
+            timestamp: "none",
+          }),
+        }
+      : {}),
     ignore: (file) =>
       isSealedDataFile(file) ||
       (typeof ignore === "function"
